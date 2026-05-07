@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nelson's Missing Web</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #f7f3ec;
+      --bg-alt:    #ede8dd;
+      --bg-dark:   #1e1710;
+      --ink:       #1e1710;
+      --ink-mid:   #5c4e35;
+      --ink-faint: #9a8870;
+      --border:    #c8b896;
+      --gold:      #c8a020;
+      --red:       #c04040;
+      --green:     #2e9a56;
+      --blue:      #3a6ab8;
+      --purple:    #7840a8;
+      --mono:      'Courier New', Courier, monospace;
+    }
+
+    body {
+      background: var(--bg);
+      font-family: var(--mono);
+      color: var(--ink);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── HEADER ─────────────────────────── */
+    .site-header {
+      background: var(--bg-dark);
+      color: var(--bg);
+      padding: 14px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+    }
+    .site-title   { font-size: 1.0em; letter-spacing: 0.12em; text-transform: uppercase; }
+    .site-tagline { font-size: 0.63em; color: var(--ink-faint); margin-top: 3px; }
+
+    .mode-toggle { display: flex; border: 1px solid #3a3020; overflow: hidden; flex-shrink: 0; }
+    .mode-btn {
+      padding: 7px 20px; font-family: var(--mono); font-size: 0.68em;
+      letter-spacing: 0.08em; text-transform: uppercase; background: transparent;
+      color: var(--ink-faint); border: none; cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .mode-btn.active             { background: var(--gold); color: var(--bg-dark); }
+    .mode-btn:not(.active):hover { background: #2e2418; color: var(--bg); }
+    .mode-divider { width: 1px; background: #3a3020; }
+    .sim-locked .mode-btn { pointer-events: none; opacity: 0.4; }
+
+    /* ── NARRATOR ───────────────────────── */
+    #narrator {
+      background: var(--bg-dark); color: #e8dfc8;
+      padding: 11px 28px; font-size: 0.75em; line-height: 1.7;
+      min-height: 44px; border-bottom: 2px solid #3a3020;
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    }
+    #narrator-text { flex: 1; transition: opacity 0.3s; }
+    #narrator-text em   { color: var(--gold); font-style: normal; }
+    #narrator-text code { font-family: var(--mono); background: #2e2418; padding: 1px 5px; }
+
+    #skip-btn {
+      font-family: var(--mono); font-size: 0.7em; letter-spacing: 0.08em;
+      background: transparent; color: var(--ink-faint);
+      border: 1px solid #3a3020; padding: 4px 12px; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    #skip-btn:hover { color: var(--bg); border-color: #6a5a40; }
+    #skip-btn.hidden { display: none; }
+
+    .web-banner {
+      display: none; background: var(--red); color: #fff;
+      padding: 10px 28px; font-size: 0.72em; line-height: 1.8;
+      border-bottom: 2px solid #8a1818;
+    }
+    .web-banner strong { color: #ffd0d0; }
+    body.web-mode:not(.simulating) .web-banner { display: block; }
+    body.web-mode:not(.simulating) #narrator   { display: none; }
+
+    /* ── MAIN ───────────────────────────── */
+    .main { padding: 18px 28px 48px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* ── TYPE CHIPS ─────────────────────── */
+    /* Replaces dropdown — colored chips, one click to select */
+    .type-bar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 12px; background: var(--bg-alt);
+      border: 1px solid var(--border); border-bottom: none;
+      flex-wrap: wrap; transition: opacity 0.3s;
+    }
+    .type-bar-label {
+      font-size: 0.68em; color: var(--ink-faint);
+      text-transform: uppercase; letter-spacing: 0.08em;
+      flex-shrink: 0; margin-right: 4px;
+    }
+    .type-chip {
+      font-family: var(--mono); font-size: 0.7em; letter-spacing: 0.04em;
+      padding: 5px 12px; border: 2px solid transparent;
+      cursor: pointer; border-radius: 2px;
+      background: var(--bg); color: var(--ink-mid);
+      transition: border-color 0.12s, background 0.12s, color 0.12s;
+      user-select: none;
+    }
+    .type-chip:hover { background: var(--bg-alt); }
+    .type-chip.selected {
+      color: #fff;
+      border-color: transparent;
+    }
+    .sim-locked .type-bar,
+    body.web-mode .type-bar { opacity: 0.3; pointer-events: none; }
+
+    /* ── WORKSPACE ──────────────────────── */
+    .workspace { display: flex; border: 1px solid var(--border); min-height: 500px; }
+    .pane { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .pane-header {
+      background: var(--bg-dark); color: var(--bg);
+      padding: 9px 13px; font-size: 0.67em;
+      text-transform: uppercase; letter-spacing: 0.1em; flex-shrink: 0;
+    }
+    .pane-sub {
+      text-transform: none; letter-spacing: 0;
+      color: var(--ink-faint); font-size: 0.9em; margin-top: 2px;
+    }
+    .pane-body { flex: 1; overflow-y: auto; }
+
+    /* ── PASSAGES ───────────────────────── */
+    .passage {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--bg-alt);
+      font-size: 0.75em; line-height: 1.7;
+      position: relative;
+      transition: background 0.2s, border-left-color 0.2s, opacity 0.4s;
+      user-select: none; -webkit-user-select: none;
+      opacity: 0;
+      border-left: 4px solid transparent;
+    }
+    .passage.visible    { opacity: 1; }
+    .passage:last-child { border-bottom: none; }
+
+    #left-body .passage.visible { cursor: grab; }
+    #left-body .passage.visible:hover { background: var(--bg-alt); }
+    #left-body .passage:active { cursor: grabbing; }
+
+    .passage .src {
+      display: block; font-size: 0.68em;
+      color: var(--ink-faint); margin-top: 5px; font-style: italic;
+    }
+
+    /* States */
+    .passage.drag-source { background: #fff8e0 !important; border-left-color: var(--gold) !important; }
+    .passage.drop-target { background: #e8f8ee !important; border-left-color: var(--green) !important; }
+    .passage.highlighted { background: #e8eeff !important; border-left-color: var(--blue) !important; }
+    .passage.sim-focus   { background: #fff8e0; border-left-color: var(--gold); }
+
+    /* Persistent connection tint — set via JS inline style on border-left-color */
+    .passage.connected { background: #fdfaf3; }
+
+    /* Flash when a connection is first made */
+    @keyframes connect-flash {
+      0%   { filter: brightness(0.7); }
+      40%  { filter: brightness(1.15); }
+      100% { filter: brightness(1); }
+    }
+    .passage.connect-flash { animation: connect-flash 0.5s ease-out forwards; }
+
+    body.web-mode #right-body .passage.visible { cursor: pointer; }
+    body.web-mode #right-body .passage.visible:hover { background: var(--bg-alt); text-decoration: underline; }
+
+    .web-link-badge {
+      display: none; position: absolute; top: 7px; right: 9px;
+      font-size: 0.6em; color: var(--blue); border: 1px solid var(--blue); padding: 1px 4px;
+    }
+    body.web-mode .web-link-badge { display: block; }
+
+    /* ── SVG BRIDGE COLUMN ──────────────── */
+    .svg-col {
+      width: 180px; flex-shrink: 0; position: relative;
+      background: #f2ede3;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+    /* Column header labels */
+    .svg-col::before {
+      content: 'connections';
+      position: absolute; top: 9px; left: 0; right: 0;
+      text-align: center; font-family: var(--mono);
+      font-size: 0.55em; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--ink-faint);
+      pointer-events: none;
+    }
+
+    #straps-svg {
+      position: absolute; top: 0; left: 0;
+      overflow: visible; pointer-events: none;
+    }
+
+    .strap-hit {
+      fill: none; stroke: transparent; stroke-width: 20;
+      cursor: pointer; pointer-events: stroke;
+    }
+    .strap-path { fill: none; stroke-width: 4; pointer-events: none; }
+
+    @keyframes draw-in {
+      from { stroke-dashoffset: 1; }
+      to   { stroke-dashoffset: 0; }
+    }
+    .strap-path.animate-in {
+      stroke-dasharray: 1; stroke-dashoffset: 1;
+      animation: draw-in 0.5s ease-out forwards;
+    }
+
+    /* Label pill on the strap */
+    .strap-label-text { font-family: var(--mono); font-size: 11px; pointer-events: none; font-weight: bold; }
+    .strap-label-bg   { pointer-events: none; }
+
+    /* ── DRAG OVERLAY ───────────────────── */
+    #drag-svg {
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      pointer-events: none; z-index: 998;
+    }
+
+    /* ── GHOST CURSOR ───────────────────── */
+    #ghost-cursor {
+      position: fixed; width: 18px; height: 18px;
+      pointer-events: none; z-index: 9999; display: none;
+    }
+    #ghost-cursor svg { width: 18px; height: 18px; }
+
+    /* ── INFO BAR ───────────────────────── */
+    .info-bar {
+      padding: 6px 13px; background: var(--bg-alt);
+      border: 1px solid var(--border); border-top: none;
+      font-size: 0.71em; color: var(--ink-mid);
+      font-style: italic; min-height: 28px;
+      display: flex; align-items: center;
+    }
+
+    /* inline rename */
+    .label-input {
+      font-family: var(--mono); font-size: 11px;
+      background: var(--bg); border: 1px solid #888;
+      padding: 2px 5px; width: 120px;
+      color: var(--ink); position: fixed; z-index: 1000;
+    }
+
+    /* ── CONNECTIONS LIST ───────────────── */
+    .connections { border: 1px solid var(--border); }
+    .connections-header {
+      background: var(--bg-dark); color: var(--bg);
+      padding: 8px 13px; font-size: 0.67em;
+      text-transform: uppercase; letter-spacing: 0.1em;
+    }
+
+    .strap-item {
+      padding: 9px 13px; border-bottom: 1px solid var(--bg-alt);
+      display: flex; align-items: flex-start; gap: 10px;
+      font-size: 0.72em; line-height: 1.55; cursor: pointer;
+      transition: background 0.1s;
+    }
+    .strap-item:last-child { border-bottom: none; }
+    .strap-item:hover      { background: var(--bg-alt); }
+    .dot       { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 3px; }
+    .strap-desc { flex: 1; min-width: 0; }
+    .strap-rel  { font-weight: bold; }
+    .strap-arrows { color: var(--ink-faint); font-size: 0.88em; }
+    .del-btn {
+      background: none; border: none; color: var(--ink-faint);
+      cursor: pointer; font-size: 1.1em; padding: 0 2px;
+      font-family: var(--mono); flex-shrink: 0; line-height: 1;
+    }
+    .del-btn:hover { color: var(--red); }
+    .empty-state {
+      padding: 12px 13px; font-size: 0.72em;
+      color: var(--ink-faint); font-style: italic;
+    }
+
+    body.web-mode .connections { opacity: 0.3; pointer-events: none; }
+    .sim-locked .connections   { pointer-events: none; }
+
+    /* Web jump */
+    @keyframes jump-flash {
+      0%   { background: #fff8e0; }
+      40%  { background: #ffe8e8; }
+      100% { background: var(--bg); }
+    }
+    .jump-flash { animation: jump-flash 0.55s ease-out forwards; }
+
+    /* Unlock pulse */
+    @keyframes unlock-pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(200,160,32,0.6); }
+      70%  { box-shadow: 0 0 0 12px rgba(200,160,32,0); }
+      100% { box-shadow: none; }
+    }
+    .unlock-pulse { animation: unlock-pulse 0.9s ease-out; }
+  </style>
+</head>
+<body class="simulating">
+
+<header class="site-header sim-locked">
+  <div>
+    <div class="site-title">Nelson's Missing Web</div>
+    <div class="site-tagline">The hypertext Ted Nelson envisioned — and the web discarded</div>
+  </div>
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="btn-xanadu">Xanadu Mode</button>
+    <div class="mode-divider"></div>
+    <button class="mode-btn" id="btn-web">Web Mode</button>
+  </div>
+</header>
+
+<div id="narrator">
+  <span id="narrator-text"></span>
+  <button id="skip-btn">Skip intro ›</button>
+</div>
+<div class="web-banner">
+  <strong>Web Mode.</strong> The connections are gone. Click any passage on the right — you jump with no label, no context, no way back. That's <code>&lt;a href&gt;</code>.
+</div>
+
+<div class="main">
+  <div>
+    <!-- Relationship type chips -->
+    <div class="type-bar sim-locked" id="type-bar">
+      <span class="type-bar-label">link type →</span>
+      <button class="type-chip selected" data-type="was lost in WWW"  data-color="#c87820" style="background:#c87820;color:#fff;">was lost in WWW</button>
+      <button class="type-chip"          data-type="contradicts"       data-color="#c04040" style="border-color:#c04040;color:#c04040;">contradicts</button>
+      <button class="type-chip"          data-type="this became"        data-color="#2e9a56" style="border-color:#2e9a56;color:#2e9a56;">this became</button>
+      <button class="type-chip"          data-type="expands on"         data-color="#3a6ab8" style="border-color:#3a6ab8;color:#3a6ab8;">expands on</button>
+      <button class="type-chip"          data-type="echoes"             data-color="#7840a8" style="border-color:#7840a8;color:#7840a8;">echoes</button>
+    </div>
+
+    <div class="workspace" id="workspace">
+      <div class="pane" id="left-pane">
+        <div class="pane-header">
+          Ted Nelson's Vision
+          <div class="pane-sub">← drag any quote rightward to connect it</div>
+        </div>
+        <div class="pane-body" id="left-body"></div>
+      </div>
+
+      <div class="svg-col" id="svg-col">
+        <svg id="straps-svg"></svg>
+      </div>
+
+      <div class="pane" id="right-pane">
+        <div class="pane-header">
+          The Web We Got
+          <div class="pane-sub">← drop here to form a connection</div>
+        </div>
+        <div class="pane-body" id="right-body"></div>
+      </div>
+    </div>
+
+    <div class="info-bar" id="info-bar">&nbsp;</div>
+  </div>
+
+  <div class="connections">
+    <div class="connections-header">Connections drawn</div>
+    <div id="strap-list-body">
+      <div class="empty-state">No connections yet.</div>
+    </div>
+  </div>
+</div>
+
+<div id="ghost-cursor">
+  <svg viewBox="0 0 18 18" fill="none">
+    <path d="M3 2L15 9L9 10.5L6.5 16L3 2Z" fill="#1e1710" stroke="#f7f3ec" stroke-width="1"/>
+  </svg>
+</div>
+<svg id="drag-svg"></svg>
+
+<script>
+const LEFT = [
+  { id:'l1', text:'Hypertext is non-sequential writing — text that branches and allows choices to the reader. The connections between ideas should be visible on screen as colored straps between the texts they connect.', src:'Nelson, Computer Lib / Dream Machines, 1974' },
+  { id:'l2', text:'Transclusion: when you quote a document, the original is still there. The connection is visible. Royalty flows back to the creator. The quote cannot be stripped of context because context is always one click away.', src:'Nelson, Xanadu project notes, c. 1980' },
+  { id:'l3', text:'We thought computing would be artisanal. We did not imagine great monopolies. We thought the citizen programmer would be the leader — visions of democratization, of citizen participation, of great vistas of possibility for artistic expression.', src:'Nelson, Werner Herzog interview, 2023' },
+  { id:'l4', text:'A link should carry its meaning with it. It should say: this passage contradicts that one. This paragraph is the source of that claim. This sentence was later proved wrong. Without that, you have a road with no signs.', src:'Nelson, Literary Machines, 1981' },
+  { id:'l5', text:'The World Wide Web is the sixth or seventh hypertext system. People think it sprang from the brow of Zeus. In fact it was just a clean job that had the clout of CERN behind it.', src:'Nelson, Werner Herzog interview, 2023' }
+];
+const RIGHT = [
+  { id:'r1', text:'The anchor tag: &lt;a href="url"&gt;click here&lt;/a&gt;. One direction. No label, no type, no relationship. The link carries no information about why it connects to its target. There are roughly 60 billion of these on the web today.', src:'HTML specification, 1993–present' },
+  { id:'r2', text:'Copy-paste severs provenance. A quotation on the web carries no automatic link to its source. Context is optional, attribution is voluntary, and the original author receives no notice when their words travel.', src:'Standard web behavior; no specification governs this' },
+  { id:'r3', text:'By 2023, five companies — Apple, Microsoft, Alphabet, Amazon, Meta — controlled the interfaces through which most humans accessed information. The citizen programmer had become a consumer of platforms whose code she could not see.', src:'Market data, 2023' },
+  { id:'r4', text:'PageRank: a link from page A to page B counts as a vote for B. No label, no qualifier. A link saying "this is wrong" counts the same as one saying "this is essential." The relationship is invisible to the algorithm.', src:'Brin & Page, The Anatomy of a Large-Scale Hypertextual Web Search Engine, 1998' },
+  { id:'r5', text:"Tim Berners-Lee's design goal was simplicity: one document, one URL, one direction. The web spread because anyone could publish without asking permission. What it sacrificed was the richness of the connection itself.", src:'Berners-Lee, Weaving the Web, 1999' }
+];
+const COLORS = {
+  'was lost in WWW':'#c87820', 'contradicts':'#c04040',
+  'this became':'#2e9a56',    'expands on':'#3a6ab8',
+  'echoes':'#7840a8'
+};
+
+const NS = 'http://www.w3.org/2000/svg';
+let straps = [], uid = 0, hoveredStrapId = null, webMode = false;
+let dragging = false, dragLeftId = null, dragMouse = null, dragOverRightId = null;
+let simRunning = true, simAborted = false;
+let selectedType = 'was lost in WWW';
+
+// ── Type chips ───────────────────────────────────────────────
+document.querySelectorAll('.type-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    if (simRunning) return;
+    selectedType = chip.dataset.type;
+    const color  = chip.dataset.color;
+    document.querySelectorAll('.type-chip').forEach(c => {
+      c.classList.remove('selected');
+      c.style.background = 'var(--bg)';
+      c.style.color = c.dataset.color;
+    });
+    chip.classList.add('selected');
+    chip.style.background = color;
+    chip.style.color = '#fff';
+  });
+});
+
+function getSelectedColor() { return COLORS[selectedType] || '#888'; }
+
+// ── Build panes ──────────────────────────────────────────────
+function buildPanes() {
+  LEFT.forEach(p  => addPassage('left-body',  p, 'left'));
+  RIGHT.forEach(p => addPassage('right-body', p, 'right'));
+}
+
+function addPassage(bodyId, p, side) {
+  const div = document.createElement('div');
+  div.className = 'passage';
+  div.dataset.id = p.id;
+  div.innerHTML = `"${p.text}"<span class="src">— ${p.src}</span><span class="web-link-badge">href ↗</span>`;
+  if (side === 'left') {
+    div.addEventListener('mousedown', e => {
+      if (webMode || simRunning) return;
+      e.preventDefault();
+      startDrag(p.id, e);
+    });
+  } else {
+    div.addEventListener('mouseenter', () => {
+      if (!dragging) return;
+      dragOverRightId = p.id;
+      div.classList.add('drop-target');
+    });
+    div.addEventListener('mouseleave', () => {
+      if (!dragging) return;
+      dragOverRightId = null;
+      div.classList.remove('drop-target');
+    });
+    div.addEventListener('click', () => { if (webMode && !simRunning) doWebJump(p.id); });
+  }
+  document.getElementById(bodyId).appendChild(div);
+}
+
+// ── Helpers ──────────────────────────────────────────────────
+const pEl     = (bodyId, id) => document.querySelector(`#${bodyId} [data-id="${id}"]`);
+const setInfo = msg => { document.getElementById('info-bar').innerHTML = msg || '&nbsp;'; };
+const wait    = ms  => new Promise(res => setTimeout(res, ms));
+
+function clearHighlights() {
+  document.querySelectorAll('.passage.highlighted').forEach(el => el.classList.remove('highlighted'));
+}
+
+// Refresh persistent left-border colors from current straps
+function refreshPassageTints() {
+  // Clear all
+  document.querySelectorAll('.passage').forEach(el => {
+    el.classList.remove('connected');
+    el.style.borderLeftColor = 'transparent';
+  });
+  // Apply color of the most-recently-added strap for each passage
+  straps.forEach(s => {
+    const color = COLORS[s.type] || '#888';
+    const lEl = pEl('left-body',  s.leftId);
+    const rEl = pEl('right-body', s.rightId);
+    if (lEl) { lEl.classList.add('connected'); lEl.style.borderLeftColor = color; }
+    if (rEl) { rEl.classList.add('connected'); rEl.style.borderLeftColor = color; }
+  });
+}
+
+function flashConnection(leftId, rightId, color) {
+  const lEl = pEl('left-body',  leftId);
+  const rEl = pEl('right-body', rightId);
+  [lEl, rEl].forEach(el => {
+    if (!el) return;
+    el.classList.remove('connect-flash');
+    void el.offsetWidth; // reflow to restart animation
+    el.classList.add('connect-flash');
+    setTimeout(() => el.classList.remove('connect-flash'), 520);
+  });
+}
+
+// ── Drag ─────────────────────────────────────────────────────
+function startDrag(leftId, e) {
+  dragging = true; dragLeftId = leftId;
+  dragMouse = { x: e.clientX, y: e.clientY };
+  dragOverRightId = null;
+  pEl('left-body', leftId).classList.add('drag-source');
+}
+
+document.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  dragMouse = { x: e.clientX, y: e.clientY };
+  drawRubberBand(dragMouse.x, dragMouse.y, getSelectedColor());
+});
+
+document.addEventListener('mouseup', () => {
+  if (!dragging) return;
+  clearDragSvg();
+  document.querySelectorAll('.drag-source,.drop-target').forEach(el =>
+    el.classList.remove('drag-source','drop-target'));
+  if (dragOverRightId) {
+    commitDrag();
+  } else {
+    dragging = false; dragLeftId = null; dragOverRightId = null;
+  }
+});
+
+function commitDrag() {
+  const type  = selectedType;
+  const label = type;
+  const color = getSelectedColor();
+  const id = ++uid;
+  straps.push({ id, leftId: dragLeftId, rightId: dragOverRightId, type, label, fresh: true });
+  setTimeout(() => { const s = straps.find(x => x.id === id); if (s) s.fresh = false; }, 700);
+  flashConnection(dragLeftId, dragOverRightId, color);
+  refreshPassageTints();
+  dragging = false; dragLeftId = null; dragOverRightId = null;
+  draw(); renderList();
+  setInfo(`Connected: <strong style="color:${color}">${type}</strong>`);
+}
+
+function drawRubberBand(mx, my, color) {
+  const svg = document.getElementById('drag-svg');
+  svg.innerHTML = '';
+  if (!dragLeftId) return;
+  const el = pEl('left-body', dragLeftId);
+  if (!el) return;
+  const r   = el.getBoundingClientRect();
+  const lx  = r.right, ly = r.top + r.height / 2;
+  const cx1 = lx + (mx-lx)*0.4, cx2 = mx - (mx-lx)*0.4;
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', `M ${lx} ${ly} C ${cx1} ${ly}, ${cx2} ${my}, ${mx} ${my}`);
+  path.setAttribute('fill', 'none'); path.setAttribute('stroke', color);
+  path.setAttribute('stroke-width', '3'); path.setAttribute('stroke-dasharray', '6 4');
+  path.setAttribute('opacity', '0.8');
+  svg.appendChild(path);
+  const dot = document.createElementNS(NS, 'circle');
+  dot.setAttribute('cx', mx); dot.setAttribute('cy', my); dot.setAttribute('r', 6);
+  dot.setAttribute('fill', color); dot.setAttribute('opacity', '0.9');
+  svg.appendChild(dot);
+}
+
+function clearDragSvg() { document.getElementById('drag-svg').innerHTML = ''; }
+
+// ── SVG straps ───────────────────────────────────────────────
+function wsGeom() {
+  const ws  = document.getElementById('workspace').getBoundingClientRect();
+  const col = document.getElementById('svg-col').getBoundingClientRect();
+  return { ws, colLeft: col.left - ws.left, colWidth: col.width };
+}
+
+function edgePt(bodyId, passId, edge) {
+  const ws = document.getElementById('workspace').getBoundingClientRect();
+  const el = pEl(bodyId, passId);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: (edge==='right' ? r.right : r.left) - ws.left, y: r.top - ws.top + r.height/2 };
+}
+
+function makeCurve(L, R, cl, cw) {
+  return `M ${L.x} ${L.y} C ${cl+20} ${L.y}, ${cl+cw-20} ${R.y}, ${R.x} ${R.y}`;
+}
+
+function drawStrap(svg, s, cl, cw, dim) {
+  const L = edgePt('left-body',  s.leftId,  'right');
+  const R = edgePt('right-body', s.rightId, 'left');
+  if (!L || !R) return;
+  const d     = makeCurve(L, R, cl, cw);
+  const color = COLORS[s.type] || '#888';
+
+  const hit = document.createElementNS(NS, 'path');
+  hit.setAttribute('d', d); hit.setAttribute('class', 'strap-hit');
+  hit.addEventListener('mouseenter', () => { if (simRunning) return; hoveredStrapId = s.id; hoverStrap(s.id); });
+  hit.addEventListener('mouseleave', () => {
+    if (simRunning) return;
+    hoveredStrapId = null; clearHighlights(); draw();
+    setInfo('Hover a connection to highlight the two passages it links.');
+  });
+  hit.addEventListener('dblclick', e => { e.stopPropagation(); if (!simRunning) renameStrap(s.id); });
+  svg.appendChild(hit);
+
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('class', s.fresh ? 'strap-path animate-in' : 'strap-path');
+  if (s.fresh) path.setAttribute('pathLength', '1');
+  path.setAttribute('stroke', color); path.style.opacity = dim;
+  svg.appendChild(path);
+
+  // Label pill — bigger, readable
+  const mx = (L.x + R.x) / 2, my = (L.y + R.y) / 2;
+  const txt = s.label.length > 18 ? s.label.slice(0,17)+'…' : s.label;
+  const tw  = txt.length * 6.8 + 14;
+  const th  = 18;
+
+  const bg = document.createElementNS(NS, 'rect');
+  bg.setAttribute('x', mx-tw/2); bg.setAttribute('y', my-th/2);
+  bg.setAttribute('width', tw);  bg.setAttribute('height', th);
+  bg.setAttribute('rx', 3);
+  bg.setAttribute('fill', color);
+  bg.style.opacity = dim; bg.setAttribute('class', 'strap-label-bg');
+  svg.appendChild(bg);
+
+  const lbl = document.createElementNS(NS, 'text');
+  lbl.setAttribute('x', mx); lbl.setAttribute('y', my + 4);
+  lbl.setAttribute('text-anchor', 'middle');
+  lbl.setAttribute('class', 'strap-label-text');
+  lbl.setAttribute('fill', '#fff');
+  lbl.style.opacity = dim;
+  lbl.textContent = txt;
+  svg.appendChild(lbl);
+}
+
+function draw() {
+  const svg = document.getElementById('straps-svg');
+  const { ws, colLeft, colWidth } = wsGeom();
+  svg.setAttribute('width', ws.width); svg.setAttribute('height', ws.height);
+  svg.style.width = ws.width+'px'; svg.style.height = ws.height+'px';
+  svg.innerHTML = '';
+  if (webMode) return;
+  straps.forEach(s => {
+    const dim = (hoveredStrapId && hoveredStrapId !== s.id) ? 0.12 : 1;
+    drawStrap(svg, s, colLeft, colWidth, dim);
+  });
+}
+
+// ── Rename ───────────────────────────────────────────────────
+function renameStrap(id) {
+  const s = straps.find(x => x.id === id);
+  if (!s) return;
+  const L = edgePt('left-body', s.leftId, 'right');
+  const R = edgePt('right-body', s.rightId, 'left');
+  if (!L||!R) return;
+  const mx = (L.x+R.x)/2, my = (L.y+R.y)/2;
+  const wsr = document.getElementById('workspace').getBoundingClientRect();
+  const inp = document.createElement('input');
+  inp.type='text'; inp.className='label-input'; inp.value=s.label;
+  inp.style.left=(mx-60+wsr.left)+'px'; inp.style.top=(my-10+wsr.top)+'px';
+  document.body.appendChild(inp); inp.focus(); inp.select();
+  const finish = () => { const v=inp.value.trim(); if(v) s.label=v; inp.remove(); draw(); renderList(); };
+  inp.addEventListener('keydown', e => { if(e.key==='Enter') finish(); if(e.key==='Escape') inp.remove(); });
+  inp.addEventListener('blur', finish);
+}
+
+// ── Highlight ─────────────────────────────────────────────────
+function hoverStrap(id) {
+  const s = straps.find(x => x.id === id);
+  if (!s) return;
+  clearHighlights();
+  const color = COLORS[s.type] || '#888';
+  const lEl = pEl('left-body',  s.leftId);
+  const rEl = pEl('right-body', s.rightId);
+  lEl?.classList.add('highlighted');
+  rEl?.classList.add('highlighted');
+  draw();
+  setInfo(`<strong style="color:${color}">${s.label}</strong> &nbsp;—&nbsp; hover to see linked passages, dbl-click to rename`);
+}
+
+// ── Web mode ─────────────────────────────────────────────────
+function doWebJump(rightId) {
+  const el = pEl('right-body', rightId);
+  el.classList.add('jump-flash');
+  setTimeout(() => el.classList.remove('jump-flash'), 600);
+  setInfo('↗ Jumped. No label. No context. No way back. That is <code>&lt;a href&gt;</code>.');
+}
+
+// ── Connections list ──────────────────────────────────────────
+function renderList() {
+  const body = document.getElementById('strap-list-body');
+  if (!straps.length) {
+    body.innerHTML = '<div class="empty-state">No connections yet.</div>';
+    return;
+  }
+  body.innerHTML = '';
+  straps.forEach(s => {
+    const lp = LEFT.find(p => p.id === s.leftId);
+    const rp = RIGHT.find(p => p.id === s.rightId);
+    const color = COLORS[s.type] || '#888';
+    const div = document.createElement('div');
+    div.className = 'strap-item';
+    div.innerHTML = `
+      <span class="dot" style="background:${color}; margin-top:5px;"></span>
+      <span class="strap-desc">
+        <span class="strap-rel" style="color:${color}">${s.label}</span>
+        <span class="strap-arrows"> — </span>
+        <span style="color:var(--ink-mid);font-size:0.9em;">"${lp?.text.slice(0,38)}…" → "${rp?.text.slice(0,38)}…"</span>
+      </span>
+      <button class="del-btn" title="Remove">×</button>`;
+    div.addEventListener('mouseenter', () => { if(simRunning) return; hoveredStrapId=s.id; hoverStrap(s.id); });
+    div.addEventListener('mouseleave', () => {
+      if(simRunning) return;
+      hoveredStrapId=null; clearHighlights(); draw();
+      setInfo('Hover a connection to highlight the two passages it links.');
+    });
+    div.addEventListener('click', e => { if(!e.target.classList.contains('del-btn')&&!simRunning) hoverStrap(s.id); });
+    div.querySelector('.del-btn').addEventListener('click', e => {
+      e.stopPropagation(); if(simRunning) return;
+      straps = straps.filter(x => x.id !== s.id);
+      refreshPassageTints(); draw(); renderList();
+      setInfo('');
+    });
+    body.appendChild(div);
+  });
+}
+
+// ── Mode toggle ───────────────────────────────────────────────
+function setXanaduMode() {
+  webMode = false;
+  document.body.classList.remove('web-mode');
+  document.getElementById('btn-xanadu').classList.add('active');
+  document.getElementById('btn-web').classList.remove('active');
+  refreshPassageTints(); draw();
+  setInfo('Drag any quote on the left to a quote on the right to draw a connection.');
+}
+function setWebMode() {
+  webMode = true;
+  document.body.classList.add('web-mode');
+  document.getElementById('btn-web').classList.add('active');
+  document.getElementById('btn-xanadu').classList.remove('active');
+  // Remove tints so it's clear they're gone
+  document.querySelectorAll('.passage').forEach(el => {
+    el.classList.remove('connected'); el.style.borderLeftColor = 'transparent';
+  });
+  draw();
+  setInfo('All connections erased. Click any passage on the right to jump.');
+}
+
+document.getElementById('btn-xanadu').addEventListener('click', () => { if (!simRunning) setXanaduMode(); });
+document.getElementById('btn-web').addEventListener('click',    () => { if (!simRunning) setWebMode(); });
+
+// ═══════════════════════════════════════════════════
+// SIMULATION
+// ═══════════════════════════════════════════════════
+
+const narrator = document.getElementById('narrator-text');
+let ghostPos   = { x: -100, y: -100 };
+const ghost    = document.getElementById('ghost-cursor');
+
+function narrate(html) {
+  narrator.style.opacity = 0;
+  return wait(350).then(() => { narrator.innerHTML = html; narrator.style.opacity = 1; return wait(200); });
+}
+
+function ghostTo(target, duration=1000) {
+  const dest = (target.x !== undefined) ? target : (() => {
+    const r = target.getBoundingClientRect();
+    return { x: r.left + r.width/2, y: r.top + r.height/2 };
+  })();
+  return new Promise(res => {
+    const start = { ...ghostPos }, t0 = performance.now();
+    function step(now) {
+      if (simAborted) { res(); return; }
+      const t    = Math.min(1, (now - t0) / duration);
+      const ease = t < 0.5 ? 2*t*t : -1+(4-2*t)*t;
+      ghostPos.x = start.x + (dest.x - start.x) * ease;
+      ghostPos.y = start.y + (dest.y - start.y) * ease;
+      ghost.style.left = (ghostPos.x - 4) + 'px';
+      ghost.style.top  = (ghostPos.y - 2) + 'px';
+      if (t < 1) requestAnimationFrame(step); else res();
+    }
+    requestAnimationFrame(step);
+  });
+}
+
+function showGhost() { ghost.style.display = 'block'; }
+function hideGhost() { ghost.style.display = 'none'; ghostPos = { x:-100, y:-100 }; }
+
+async function simDrag(leftId, rightId, type) {
+  if (simAborted) return;
+  const color = COLORS[type];
+
+  // Highlight the active chip
+  document.querySelectorAll('.type-chip').forEach(c => {
+    const isThis = c.dataset.type === type;
+    c.style.background = isThis ? color : 'var(--bg)';
+    c.style.color      = isThis ? '#fff' : c.dataset.color;
+  });
+
+  const lEl = pEl('left-body',  leftId);
+  const rEl = pEl('right-body', rightId);
+
+  // 1. Move ghost to left passage, highlight it
+  lEl.classList.add('sim-focus');
+  await ghostTo(lEl, 650);
+  await wait(500);
+  if (simAborted) return;
+
+  // 2. Start drag motion
+  lEl.classList.remove('sim-focus');
+  lEl.classList.add('drag-source');
+  dragLeftId = leftId;
+
+  const lR   = lEl.getBoundingClientRect();
+  const rR   = rEl.getBoundingClientRect();
+  const lPt  = { x: lR.right, y: lR.top + lR.height/2 };
+  const dest = { x: rR.left + rR.width/2, y: rR.top + rR.height/2 };
+
+  const dur = 1400, t0 = performance.now();
+  await new Promise(res => {
+    function step(now) {
+      if (simAborted) { res(); return; }
+      const t    = Math.min(1, (now-t0)/dur);
+      const ease = t < 0.5 ? 2*t*t : -1+(4-2*t)*t;
+      ghostPos.x = lPt.x + (dest.x - lPt.x) * ease;
+      ghostPos.y = lPt.y + (dest.y - lPt.y) * ease;
+      ghost.style.left = (ghostPos.x-4)+'px';
+      ghost.style.top  = (ghostPos.y-2)+'px';
+      drawRubberBand(ghostPos.x, ghostPos.y, color);
+      if (t < 1) requestAnimationFrame(step); else res();
+    }
+    requestAnimationFrame(step);
+  });
+  if (simAborted) return;
+
+  rEl.classList.add('drop-target');
+  await wait(400);
+
+  // 3. Commit — clear drag visuals, add strap, flash both passages
+  clearDragSvg();
+  lEl.classList.remove('drag-source');
+  rEl.classList.remove('drop-target');
+  dragLeftId = null;
+
+  const id = ++uid;
+  straps.push({ id, leftId, rightId, type, label: type, fresh: true });
+  setTimeout(() => { const s = straps.find(x => x.id === id); if(s) s.fresh=false; }, 700);
+
+  flashConnection(leftId, rightId, color);
+  refreshPassageTints();
+  draw(); renderList();
+  await wait(600);
+}
+
+async function simWebClick(rightId) {
+  if (simAborted) return;
+  const rEl = pEl('right-body', rightId);
+  await ghostTo(rEl, 750);
+  await wait(350);
+  rEl.classList.add('jump-flash');
+  setTimeout(() => rEl.classList.remove('jump-flash'), 600);
+  await wait(300);
+}
+
+// ── Simulation sequence ───────────────────────────────────────
+async function runSim() {
+  await wait(600);
+  if (simAborted) return finishSim();
+
+  await narrate('In 1965, <em>Ted Nelson</em> coined "hypertext." He imagined something the web never built.');
+  await wait(2600);
+  if (simAborted) return finishSim();
+
+  await narrate('On the left: what he envisioned. On the right: what was actually built.');
+  for (const p of LEFT)  { if (simAborted) return finishSim(); pEl('left-body',  p.id).classList.add('visible'); await wait(220); }
+  await wait(300);
+  for (const p of RIGHT) { if (simAborted) return finishSim(); pEl('right-body', p.id).classList.add('visible'); await wait(220); }
+  await wait(1100);
+  if (simAborted) return finishSim();
+
+  showGhost();
+
+  // Connection 1
+  await narrate('Nelson wanted links that carry <em>meaning</em> — watch the ghost drag a passage across.');
+  await wait(1000);
+  if (simAborted) return finishSim();
+  await simDrag('l1', 'r1', 'was lost in WWW');
+  if (simAborted) return finishSim();
+  await narrate('See how <em>both passages glow</em> in the same color? That\'s the strap — a named, visible connection. The label says what happened: "was lost in WWW."');
+  await wait(3000);
+  if (simAborted) return finishSim();
+
+  // Connection 2
+  await narrate('Transclusion meant quoting without severing context. That was lost too.');
+  await wait(900);
+  if (simAborted) return finishSim();
+  await simDrag('l2', 'r2', 'was lost in WWW');
+  if (simAborted) return finishSim();
+  await narrate('Both orange passages — transclusion on the left, copy-paste on the right — are the <em>same idea</em>, one realized, one discarded.');
+  await wait(3000);
+  if (simAborted) return finishSim();
+
+  // Connection 3
+  await narrate('A typed link and PageRank\'s vote count are opposites. Nelson had a word for that: <em>contradicts</em>.');
+  await wait(900);
+  if (simAborted) return finishSim();
+  await simDrag('l4', 'r4', 'contradicts');
+  if (simAborted) return finishSim();
+  await narrate('Red this time. Different relationship, different color. <em>The type is visible on the wire.</em>');
+  await wait(2800);
+  if (simAborted) return finishSim();
+
+  // Hover demo
+  await narrate('Hover any connection and both passages light up. The link is a first-class object — not just a pointer.');
+  hoveredStrapId = 1; hoverStrap(1);
+  await wait(2800);
+  hoveredStrapId = null; clearHighlights(); draw(); setInfo('');
+  if (simAborted) return finishSim();
+
+  // Switch to web mode
+  await narrate('Now watch what happens when you switch to <em>Web Mode</em>…');
+  await wait(1400);
+  hideGhost();
+  setWebMode();
+  await wait(500);
+  if (simAborted) return finishSim();
+
+  await narrate('<em>Every connection is gone.</em> The colors, the labels, the relationships — all erased. All that\'s left is &lt;a href&gt;.');
+  await wait(2800);
+  if (simAborted) return finishSim();
+
+  showGhost();
+  await narrate('Click a passage. You jump — no label, no context, <em>no way back.</em>');
+  await wait(700);
+  await simWebClick('r3');
+  await wait(1800);
+  if (simAborted) return finishSim();
+
+  // Return and hand off
+  hideGhost();
+  setXanaduMode();
+  await wait(500);
+  if (simAborted) return finishSim();
+
+  await narrate('<em>It\'s yours now.</em> Drag passages, pick a link type, draw your own connections. Switch modes to see what disappears.');
+  await wait(1000);
+  finishSim();
+}
+
+function finishSim() {
+  simRunning = false; simAborted = false;
+  document.body.classList.remove('simulating');
+  document.querySelector('.site-header').classList.remove('sim-locked');
+  document.getElementById('type-bar').classList.remove('sim-locked');
+  hideGhost(); clearDragSvg();
+  document.querySelectorAll('.passage').forEach(el => el.classList.add('visible'));
+  if (webMode) setXanaduMode(); else { refreshPassageTints(); draw(); }
+  renderList();
+  document.getElementById('skip-btn').classList.add('hidden');
+  narrator.innerHTML = 'Drag any quote on the left to one on the right — pick a link type first. Switch to <em>Web Mode</em> to see what disappears.';
+  setInfo('Drag any quote on the left to a quote on the right to draw a connection.');
+  document.getElementById('workspace').classList.add('unlock-pulse');
+  setTimeout(() => document.getElementById('workspace').classList.remove('unlock-pulse'), 900);
+}
+
+document.getElementById('skip-btn').addEventListener('click', () => {
+  simAborted = true;
+  straps = [];
+  [
+    { leftId:'l1', rightId:'r1', type:'was lost in WWW' },
+    { leftId:'l2', rightId:'r2', type:'was lost in WWW' },
+    { leftId:'l4', rightId:'r4', type:'contradicts'     }
+  ].forEach(pb => straps.push({ id:++uid, ...pb, label:pb.type, fresh:false }));
+  setTimeout(finishSim, 50);
+});
+
+buildPanes();
+window.addEventListener('resize', draw);
+setTimeout(runSim, 300);
+</script>
+</body>
+</html>
